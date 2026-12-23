@@ -21,6 +21,19 @@
     height: 0,
     capstanAngle: 0,
     platforms: [],
+    barge: {
+      x: 0,
+      y: 0,
+      w: 150,
+      h: 28,
+      vx: 85,
+      baseSpeed: 85,
+      dir: 1,
+      minX: 0,
+      maxX: 0,
+      isLoaded: false,
+      weightResistance: 0.5,
+    },
     player: {
       x: 0,
       y: 0,
@@ -61,6 +74,18 @@
       { x: width * 0.24, y: height * 0.36, w: width * 0.16, h: 16, isGround: false },
       { x: width * 0.6, y: height * 0.34, w: width * 0.16, h: 16, isGround: false },
     ];
+
+    const barge = state.barge;
+    barge.w = Math.max(120, Math.min(180, width * 0.16));
+    barge.h = 26;
+    barge.minX = width * 0.08;
+    barge.maxX = width * 0.92 - barge.w;
+    barge.y = height - groundHeight - barge.h - 14;
+    if (barge.x === 0) {
+      barge.x = width * 0.42;
+    } else {
+      barge.x = Math.max(barge.minX, Math.min(barge.maxX, barge.x));
+    }
   }
 
   function resizeCanvas() {
@@ -110,7 +135,9 @@
     player.onGround = false;
 
     // Platform & ground collision (landing from above)
-    for (const p of platforms) {
+    state.barge.isLoaded = false;
+    const surfaces = [...platforms, state.barge];
+    for (const p of surfaces) {
       const withinX = player.x + player.w > p.x && player.x < p.x + p.w;
       const crossedTop = prevBottom <= p.y + 4 && player.y + player.h >= p.y;
 
@@ -118,8 +145,35 @@
         player.y = p.y - player.h;
         player.vy = 0;
         player.onGround = true;
+        if (p === state.barge) {
+          state.barge.isLoaded = true;
+          player.x += state.barge.vx * dt;
+        }
         break;
       }
+    }
+  }
+
+  function updateBarge(dt) {
+    const { barge } = state;
+    const targetSpeed = barge.isLoaded
+      ? barge.baseSpeed * barge.weightResistance
+      : barge.baseSpeed;
+    const targetVx = barge.dir * targetSpeed;
+
+    // Smoothly damp toward target velocity to simulate heavy mass & weight resistance
+    const damping = Math.min(1, dt * 4);
+    barge.vx += (targetVx - barge.vx) * damping;
+
+    barge.x += barge.vx * dt;
+    if (barge.x <= barge.minX) {
+      barge.x = barge.minX;
+      barge.dir = 1;
+      barge.vx = Math.abs(barge.vx);
+    } else if (barge.x >= barge.maxX) {
+      barge.x = barge.maxX;
+      barge.dir = -1;
+      barge.vx = -Math.abs(barge.vx);
     }
   }
 
@@ -127,6 +181,7 @@
     state.elapsed += dt;
     if (state.isRunning) {
       state.capstanAngle += dt * 1.2;
+      updateBarge(dt);
       updatePlayer(dt);
     }
   }
@@ -308,6 +363,37 @@
     ctx.restore();
   }
 
+  function drawBarge() {
+    const { x, y, w, h } = state.barge;
+
+    ctx.save();
+
+    // Heavy armored hull
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + w, y);
+    ctx.lineTo(x + w - 14, y + h);
+    ctx.lineTo(x + 14, y + h);
+    ctx.closePath();
+    ctx.fillStyle = "#3d352e";
+    ctx.fill();
+
+    // Top deck plate
+    ctx.fillStyle = "#63574b";
+    ctx.fillRect(x, y, w, 6);
+
+    // Iron reinforcement band
+    ctx.fillStyle = "#2b2f3a";
+    ctx.fillRect(x + 8, y + 10, w - 16, 5);
+
+    // Glowing crystal lantern on bow/stern
+    ctx.fillStyle = "#00cec9";
+    ctx.fillRect(x + 14, y - 6, 8, 6);
+    ctx.fillRect(x + w - 22, y - 6, 8, 6);
+
+    ctx.restore();
+  }
+
   function drawPlayer() {
     const { x, y, w, h, facing } = state.player;
 
@@ -334,12 +420,14 @@
     drawCaveEnvironment();
     drawPlatforms();
     drawCapstan();
+    drawBarge();
     drawPlayer();
 
     if (state.isRunning) {
       ctx.fillStyle = "rgba(244, 246, 251, 0.85)";
       ctx.font = "600 14px system-ui, sans-serif";
-      ctx.fillText(`Running: ${state.elapsed.toFixed(1)}s`, 16, 28);
+      const loadText = state.barge.isLoaded ? " | Barge: Loaded (50% speed)" : "";
+      ctx.fillText(`Running: ${state.elapsed.toFixed(1)}s${loadText}`, 16, 28);
     }
   }
 
