@@ -11,6 +11,8 @@
     left: false,
     right: false,
     jump: false,
+    haulLeft: false,
+    haulRight: false,
   };
 
   const state = {
@@ -24,6 +26,12 @@
     ratchet: {
       locked: false,
       hoveredNode: -1,
+    },
+    chains: {
+      leftTension: 0.25,
+      rightTension: 0.25,
+      haulDir: 0, // -1 = hauling left, 1 = hauling right, 0 = idle
+      mouseHaulDir: 0,
     },
     platforms: [],
     barge: {
@@ -167,31 +175,43 @@
   }
 
   function updateBarge(dt) {
-    const { barge, ratchet } = state;
+    const { barge, ratchet, chains } = state;
+
+    // Determine hauling direction from keyboard or mouse hold
+    let haulDir = chains.mouseHaulDir;
+    if (keys.haulLeft) haulDir = -1;
+    if (keys.haulRight) haulDir = 1;
+    chains.haulDir = haulDir;
+
     if (ratchet.locked) {
       barge.vx = 0;
+      chains.leftTension += (0.6 - chains.leftTension) * Math.min(1, dt * 6);
+      chains.rightTension += (0.6 - chains.rightTension) * Math.min(1, dt * 6);
       return;
     }
 
-    const targetSpeed = barge.isLoaded
-      ? barge.baseSpeed * barge.weightResistance
-      : barge.baseSpeed;
-    const targetVx = barge.dir * targetSpeed;
+    const loadFactor = barge.isLoaded ? barge.weightResistance : 1.0;
+    const targetVx = haulDir !== 0 ? haulDir * barge.baseSpeed * loadFactor : 0;
 
     // Smoothly damp toward target velocity to simulate heavy mass & weight resistance
-    const damping = Math.min(1, dt * 4);
+    const damping = Math.min(1, dt * 4.5);
     barge.vx += (targetVx - barge.vx) * damping;
 
     barge.x += barge.vx * dt;
     if (barge.x <= barge.minX) {
       barge.x = barge.minX;
-      barge.dir = 1;
-      barge.vx = Math.abs(barge.vx);
+      barge.vx = 0;
     } else if (barge.x >= barge.maxX) {
       barge.x = barge.maxX;
-      barge.dir = -1;
-      barge.vx = -Math.abs(barge.vx);
+      barge.vx = 0;
     }
+
+    // Update chain tension based on hauling direction and load
+    const extraLoad = barge.isLoaded ? 0.25 : 0;
+    const targetLeft = haulDir === -1 ? Math.min(1, 0.75 + extraLoad) : haulDir === 1 ? 0.15 : 0.3;
+    const targetRight = haulDir === 1 ? Math.min(1, 0.75 + extraLoad) : haulDir === -1 ? 0.15 : 0.3;
+    chains.leftTension += (targetLeft - chains.leftTension) * Math.min(1, dt * 6);
+    chains.rightTension += (targetRight - chains.rightTension) * Math.min(1, dt * 6);
   }
 
   function update(dt) {
@@ -344,7 +364,7 @@
   }
 
   function drawAnchorChains() {
-    const { capstanNodes, barge } = state;
+    const { capstanNodes, barge, chains } = state;
     if (capstanNodes.length < 2) return;
 
     const leftNode = capstanNodes[0];
@@ -352,25 +372,38 @@
     const bargeMidY = barge.y + barge.h * 0.5;
 
     const segments = [
-      { x1: leftNode.x, y1: leftNode.y, x2: barge.x + 6, y2: bargeMidY },
-      { x1: barge.x + barge.w - 6, y1: bargeMidY, x2: rightNode.x, y2: rightNode.y },
+      {
+        x1: leftNode.x,
+        y1: leftNode.y,
+        x2: barge.x + 6,
+        y2: bargeMidY,
+        tension: chains.leftTension,
+      },
+      {
+        x1: barge.x + barge.w - 6,
+        y1: bargeMidY,
+        x2: rightNode.x,
+        y2: rightNode.y,
+        tension: chains.rightTension,
+      },
     ];
 
-    segments.forEach(({ x1, y1, x2, y2 }) => {
+    segments.forEach(({ x1, y1, x2, y2, tension }) => {
       const dx = x2 - x1;
       const dy = y2 - y1;
       const dist = Math.hypot(dx, dy);
       const linkSpacing = 12;
       const count = Math.max(1, Math.floor(dist / linkSpacing));
+      const sag = (1 - tension) * 18;
 
       ctx.save();
-      ctx.strokeStyle = "#636e72";
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = tension > 0.65 ? "#00cec9" : "#636e72";
+      ctx.lineWidth = tension > 0.65 ? 2.5 : 2;
 
       for (let i = 0; i <= count; i++) {
         const t = i / count;
         const lx = x1 + dx * t;
-        const ly = y1 + dy * t;
+        const ly = y1 + dy * t + Math.sin(t * Math.PI) * sag;
         ctx.beginPath();
         ctx.ellipse(lx, ly, 4.5, 2.5, Math.atan2(dy, dx), 0, Math.PI * 2);
         ctx.stroke();
@@ -562,10 +595,22 @@
     canvas.style.cursor = state.ratchet.hoveredNode !== -1 ? "pointer" : "default";
   }
 
+  function handleMouseDown(e) {
+    if (!state.isRunning) return;
+    const { x, y } = getCanvasCoords(e);
+    const idx = findHoveredNode(x, y);
+    if (idx === 0) state.chains.mouseHaulDir = -1;
+    if (idx === 1) state.chains.mouseHaulDir = 1;
+  }
+
+  function handleMouseUp() {
+    state.chains.mouseHaulDir = 0;
+  }
+
   function handleMouseClick(e) {
     if (!state.isRunning) return;
     const { x, y } = getCanvasCoords(e);
-    if (findHoveredNode(x, y) !== -1) {
+    if (findHoveredNode(x, y) !== -1 && state.chains.mouseHaulDir === 0) {
       toggleRatchet();
     }
   }
@@ -573,6 +618,8 @@
   function handleKeyDown(e) {
     if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = true;
     if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = true;
+    if (e.code === "KeyQ") keys.haulLeft = true;
+    if (e.code === "KeyC") keys.haulRight = true;
     if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
       keys.jump = true;
       if (state.isRunning) e.preventDefault();
@@ -585,6 +632,8 @@
   function handleKeyUp(e) {
     if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = false;
     if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = false;
+    if (e.code === "KeyQ") keys.haulLeft = false;
+    if (e.code === "KeyC") keys.haulRight = false;
     if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
       keys.jump = false;
     }
@@ -594,6 +643,8 @@
   window.addEventListener("keydown", handleKeyDown);
   window.addEventListener("keyup", handleKeyUp);
   canvas.addEventListener("mousemove", handleMouseMove);
+  canvas.addEventListener("mousedown", handleMouseDown);
+  window.addEventListener("mouseup", handleMouseUp);
   canvas.addEventListener("click", handleMouseClick);
   startButton.addEventListener("click", startGame);
 
