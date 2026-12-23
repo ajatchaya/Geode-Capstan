@@ -21,6 +21,10 @@
     height: 0,
     capstanAngle: 0,
     capstanNodes: [],
+    ratchet: {
+      locked: false,
+      hoveredNode: -1,
+    },
     platforms: [],
     barge: {
       x: 0,
@@ -163,7 +167,12 @@
   }
 
   function updateBarge(dt) {
-    const { barge } = state;
+    const { barge, ratchet } = state;
+    if (ratchet.locked) {
+      barge.vx = 0;
+      return;
+    }
+
     const targetSpeed = barge.isLoaded
       ? barge.baseSpeed * barge.weightResistance
       : barge.baseSpeed;
@@ -371,19 +380,30 @@
   }
 
   function drawCapstanNodes() {
-    const { capstanNodes, capstanAngle } = state;
+    const { capstanNodes, capstanAngle, ratchet } = state;
 
-    capstanNodes.forEach((node) => {
+    capstanNodes.forEach((node, idx) => {
       const { x, y, r } = node;
+      const isHovered = ratchet.hoveredNode === idx;
 
       ctx.save();
       ctx.translate(x, y);
+
+      if (isHovered) {
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 6, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(0, 206, 201, 0.5)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      ctx.save();
       ctx.rotate(capstanAngle);
 
       // Outer quartz wheel rim
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.strokeStyle = "#a29bfe";
+      ctx.strokeStyle = ratchet.locked ? "#ff7675" : "#a29bfe";
       ctx.lineWidth = 3.5;
       ctx.stroke();
 
@@ -397,7 +417,9 @@
         ctx.lineTo(r * 0.92, 0);
         ctx.lineTo(0, 3);
         ctx.closePath();
-        ctx.fillStyle = "rgba(162, 155, 254, 0.75)";
+        ctx.fillStyle = ratchet.locked
+          ? "rgba(255, 118, 117, 0.65)"
+          : "rgba(162, 155, 254, 0.75)";
         ctx.fill();
         ctx.restore();
       }
@@ -405,7 +427,18 @@
       // Glowing quartz hub
       ctx.beginPath();
       ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2);
-      ctx.fillStyle = "#00cec9";
+      ctx.fillStyle = ratchet.locked ? "#ff7675" : "#00cec9";
+      ctx.fill();
+
+      ctx.restore();
+
+      // Ratchet pawl indicator at top of wheel
+      ctx.beginPath();
+      ctx.moveTo(-6, -r - 8);
+      ctx.lineTo(6, -r - 8);
+      ctx.lineTo(0, ratchet.locked ? -r + 2 : -r - 2);
+      ctx.closePath();
+      ctx.fillStyle = ratchet.locked ? "#ff7675" : "#dfe6e9";
       ctx.fill();
 
       ctx.restore();
@@ -477,7 +510,8 @@
       ctx.fillStyle = "rgba(244, 246, 251, 0.85)";
       ctx.font = "600 14px system-ui, sans-serif";
       const loadText = state.barge.isLoaded ? " | Barge: Loaded (50% speed)" : "";
-      ctx.fillText(`Running: ${state.elapsed.toFixed(1)}s${loadText}`, 16, 28);
+      const ratchetText = state.ratchet.locked ? " | Ratchet: LOCKED (E/Click)" : " | Ratchet: Unlocked (E/Click)";
+      ctx.fillText(`Running: ${state.elapsed.toFixed(1)}s${loadText}${ratchetText}`, 16, 28);
     }
   }
 
@@ -502,12 +536,49 @@
     startOverlay.classList.add("hidden");
   }
 
+  function toggleRatchet() {
+    if (!state.isRunning) return;
+    state.ratchet.locked = !state.ratchet.locked;
+  }
+
+  function getCanvasCoords(e) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top,
+    };
+  }
+
+  function findHoveredNode(mx, my) {
+    return state.capstanNodes.findIndex(
+      (node) => Math.hypot(mx - node.x, my - node.y) <= node.r + 8
+    );
+  }
+
+  function handleMouseMove(e) {
+    if (!state.isRunning) return;
+    const { x, y } = getCanvasCoords(e);
+    state.ratchet.hoveredNode = findHoveredNode(x, y);
+    canvas.style.cursor = state.ratchet.hoveredNode !== -1 ? "pointer" : "default";
+  }
+
+  function handleMouseClick(e) {
+    if (!state.isRunning) return;
+    const { x, y } = getCanvasCoords(e);
+    if (findHoveredNode(x, y) !== -1) {
+      toggleRatchet();
+    }
+  }
+
   function handleKeyDown(e) {
     if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = true;
     if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = true;
     if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
       keys.jump = true;
       if (state.isRunning) e.preventDefault();
+    }
+    if ((e.code === "KeyE" || e.code === "KeyR") && !e.repeat) {
+      toggleRatchet();
     }
   }
 
@@ -522,6 +593,8 @@
   window.addEventListener("resize", resizeCanvas);
   window.addEventListener("keydown", handleKeyDown);
   window.addEventListener("keyup", handleKeyUp);
+  canvas.addEventListener("mousemove", handleMouseMove);
+  canvas.addEventListener("click", handleMouseClick);
   startButton.addEventListener("click", startGame);
 
   resizeCanvas();
