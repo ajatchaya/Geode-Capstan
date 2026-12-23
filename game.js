@@ -14,7 +14,24 @@
     width: 0,
     height: 0,
     capstanAngle: 0,
+    platforms: [],
   };
+
+  function buildLevel() {
+    const { width, height } = state;
+    const groundHeight = Math.max(48, height * 0.11);
+
+    state.platforms = [
+      // Ground
+      { x: 0, y: height - groundHeight, w: width, h: groundHeight, isGround: true },
+      // Elevated platforms
+      { x: width * 0.12, y: height * 0.68, w: width * 0.2, h: 18, isGround: false },
+      { x: width * 0.4, y: height * 0.54, w: width * 0.2, h: 18, isGround: false },
+      { x: width * 0.68, y: height * 0.66, w: width * 0.2, h: 18, isGround: false },
+      { x: width * 0.24, y: height * 0.36, w: width * 0.16, h: 16, isGround: false },
+      { x: width * 0.6, y: height * 0.34, w: width * 0.16, h: 16, isGround: false },
+    ];
+  }
 
   function resizeCanvas() {
     const rect = gameContainer.getBoundingClientRect();
@@ -27,6 +44,7 @@
     canvas.height = Math.floor(rect.height * dpr);
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    buildLevel();
   }
 
   function update(dt) {
@@ -37,12 +55,143 @@
   }
 
   function drawBackground() {
-    const { width, height } = state;
+    const { width, height, elapsed } = state;
+
+    // Deep geode cavern gradient
     const gradient = ctx.createLinearGradient(0, 0, 0, height);
-    gradient.addColorStop(0, "#101626");
-    gradient.addColorStop(1, "#1b233a");
+    gradient.addColorStop(0, "#0b0d1a");
+    gradient.addColorStop(0.55, "#151a30");
+    gradient.addColorStop(1, "#1e2240");
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, width, height);
+
+    // Subtle ambient crystal glow
+    const glow = ctx.createRadialGradient(
+      width * 0.5,
+      height * 0.45,
+      20,
+      width * 0.5,
+      height * 0.45,
+      Math.max(width, height) * 0.55
+    );
+    glow.addColorStop(0, "rgba(108, 92, 231, 0.18)");
+    glow.addColorStop(0.6, "rgba(0, 206, 201, 0.06)");
+    glow.addColorStop(1, "rgba(11, 13, 26, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, width, height);
+
+    // Crystalline geode clusters in background
+    const clusters = [
+      { x: 0.14, y: 0.82, scale: 1.0, hue: "#7c5cff" },
+      { x: 0.34, y: 0.86, scale: 0.8, hue: "#00cec9" },
+      { x: 0.55, y: 0.84, scale: 1.1, hue: "#a29bfe" },
+      { x: 0.82, y: 0.83, scale: 0.95, hue: "#00b894" },
+    ];
+
+    clusters.forEach((c, idx) => {
+      const cx = width * c.x;
+      const cy = height * c.y;
+      const shimmer = 0.65 + 0.25 * Math.sin(elapsed * 1.5 + idx * 1.7);
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(c.scale, c.scale);
+      ctx.globalAlpha = shimmer * 0.45;
+
+      const shards = [
+        { dx: -24, w: 18, h: 68, tilt: -0.22 },
+        { dx: 0, w: 22, h: 92, tilt: 0.04 },
+        { dx: 24, w: 16, h: 60, tilt: 0.26 },
+      ];
+
+      shards.forEach((s) => {
+        ctx.save();
+        ctx.translate(s.dx, 0);
+        ctx.rotate(s.tilt);
+        ctx.beginPath();
+        ctx.moveTo(-s.w / 2, 0);
+        ctx.lineTo(0, -s.h);
+        ctx.lineTo(s.w / 2, 0);
+        ctx.closePath();
+        ctx.fillStyle = c.hue;
+        ctx.fill();
+
+        // Crystal facet highlight
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, -s.h);
+        ctx.lineTo(s.w / 2, 0);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+        ctx.fill();
+        ctx.restore();
+      });
+
+      ctx.restore();
+    });
+  }
+
+  function drawCaveEnvironment() {
+    const { width, height } = state;
+
+    // Cave ceiling with stalactites
+    ctx.fillStyle = "#090b14";
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(width, 0);
+    const spikes = 12;
+    for (let i = spikes; i >= 0; i--) {
+      const x = (width / spikes) * i;
+      const drop = i % 2 === 0 ? height * 0.08 : height * 0.035;
+      ctx.lineTo(x, drop);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // Left and right rocky cavern walls
+    ctx.fillStyle = "#0c0f1c";
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(width * 0.05, height * 0.25);
+    ctx.lineTo(width * 0.03, height * 0.6);
+    ctx.lineTo(width * 0.06, height);
+    ctx.lineTo(0, height);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(width, 0);
+    ctx.lineTo(width * 0.95, height * 0.28);
+    ctx.lineTo(width * 0.97, height * 0.62);
+    ctx.lineTo(width * 0.94, height);
+    ctx.lineTo(width, height);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawPlatforms() {
+    state.platforms.forEach((p) => {
+      if (p.isGround) {
+        ctx.fillStyle = "#1a2033";
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+
+        // Top rocky crust
+        ctx.fillStyle = "#2b3554";
+        ctx.fillRect(p.x, p.y, p.w, 6);
+      } else {
+        // Platform body
+        ctx.fillStyle = "#232c47";
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+
+        // Top highlight ledge
+        ctx.fillStyle = "#48598a";
+        ctx.fillRect(p.x, p.y, p.w, 4);
+
+        // Subtle crystal trim
+        ctx.fillStyle = "rgba(0, 206, 201, 0.35)";
+        ctx.fillRect(p.x + 8, p.y + p.h - 3, p.w - 16, 2);
+      }
+    });
   }
 
   function drawCapstan() {
@@ -84,6 +233,8 @@
 
   function render() {
     drawBackground();
+    drawCaveEnvironment();
+    drawPlatforms();
     drawCapstan();
 
     if (state.isRunning) {
