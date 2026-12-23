@@ -20,6 +20,7 @@
     width: 0,
     height: 0,
     capstanAngle: 0,
+    capstanNodes: [],
     platforms: [],
     barge: {
       x: 0,
@@ -86,6 +87,13 @@
     } else {
       barge.x = Math.max(barge.minX, Math.min(barge.maxX, barge.x));
     }
+
+    const nodeY = barge.y + barge.h * 0.5;
+    const nodeRadius = Math.max(20, Math.min(30, width * 0.026));
+    state.capstanNodes = [
+      { x: width * 0.06, y: nodeY, r: nodeRadius },
+      { x: width * 0.94, y: nodeY, r: nodeRadius },
+    ];
   }
 
   function resizeCanvas() {
@@ -180,8 +188,8 @@
   function update(dt) {
     state.elapsed += dt;
     if (state.isRunning) {
-      state.capstanAngle += dt * 1.2;
       updateBarge(dt);
+      state.capstanAngle += (state.barge.vx / 45) * dt;
       updatePlayer(dt);
     }
   }
@@ -326,41 +334,82 @@
     });
   }
 
-  function drawCapstan() {
-    const { width, height, capstanAngle } = state;
-    const cx = width / 2;
-    const cy = height / 2;
-    const radius = Math.min(width, height) * 0.14;
+  function drawAnchorChains() {
+    const { capstanNodes, barge } = state;
+    if (capstanNodes.length < 2) return;
 
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(capstanAngle);
+    const leftNode = capstanNodes[0];
+    const rightNode = capstanNodes[1];
+    const bargeMidY = barge.y + barge.h * 0.5;
 
-    // Outer ring
-    ctx.beginPath();
-    ctx.arc(0, 0, radius, 0, Math.PI * 2);
-    ctx.strokeStyle = "#6c5ce7";
-    ctx.lineWidth = 4;
-    ctx.stroke();
+    const segments = [
+      { x1: leftNode.x, y1: leftNode.y, x2: barge.x + 6, y2: bargeMidY },
+      { x1: barge.x + barge.w - 6, y1: bargeMidY, x2: rightNode.x, y2: rightNode.y },
+    ];
 
-    // Capstan spokes
-    for (let i = 0; i < 6; i++) {
-      const angle = (i * Math.PI) / 3;
+    segments.forEach(({ x1, y1, x2, y2 }) => {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const dist = Math.hypot(dx, dy);
+      const linkSpacing = 12;
+      const count = Math.max(1, Math.floor(dist / linkSpacing));
+
+      ctx.save();
+      ctx.strokeStyle = "#636e72";
+      ctx.lineWidth = 2;
+
+      for (let i = 0; i <= count; i++) {
+        const t = i / count;
+        const lx = x1 + dx * t;
+        const ly = y1 + dy * t;
+        ctx.beginPath();
+        ctx.ellipse(lx, ly, 4.5, 2.5, Math.atan2(dy, dx), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    });
+  }
+
+  function drawCapstanNodes() {
+    const { capstanNodes, capstanAngle } = state;
+
+    capstanNodes.forEach((node) => {
+      const { x, y, r } = node;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(capstanAngle);
+
+      // Outer quartz wheel rim
       ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(Math.cos(angle) * radius * 1.25, Math.sin(angle) * radius * 1.25);
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.strokeStyle = "#a29bfe";
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.5;
       ctx.stroke();
-    }
 
-    // Center geode core
-    ctx.beginPath();
-    ctx.arc(0, 0, radius * 0.32, 0, Math.PI * 2);
-    ctx.fillStyle = "#00cec9";
-    ctx.fill();
+      // Rotating quartz crystal spokes
+      for (let i = 0; i < 6; i++) {
+        const angle = (i * Math.PI) / 3;
+        ctx.save();
+        ctx.rotate(angle);
+        ctx.beginPath();
+        ctx.moveTo(0, -3);
+        ctx.lineTo(r * 0.92, 0);
+        ctx.lineTo(0, 3);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(162, 155, 254, 0.75)";
+        ctx.fill();
+        ctx.restore();
+      }
 
-    ctx.restore();
+      // Glowing quartz hub
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2);
+      ctx.fillStyle = "#00cec9";
+      ctx.fill();
+
+      ctx.restore();
+    });
   }
 
   function drawBarge() {
@@ -419,7 +468,8 @@
     drawBackground();
     drawCaveEnvironment();
     drawPlatforms();
-    drawCapstan();
+    drawAnchorChains();
+    drawCapstanNodes();
     drawBarge();
     drawPlayer();
 
