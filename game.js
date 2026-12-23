@@ -33,6 +33,12 @@
       haulDir: 0, // -1 = hauling left, 1 = hauling right, 0 = idle
       mouseHaulDir: 0,
     },
+    current: {
+      strength: 45,
+      dir: 1,
+      phase: 0,
+      particles: [],
+    },
     platforms: [],
     barge: {
       x: 0,
@@ -106,6 +112,14 @@
       { x: width * 0.06, y: nodeY, r: nodeRadius },
       { x: width * 0.94, y: nodeY, r: nodeRadius },
     ];
+
+    // Initialize moving current particles in the lower channel
+    const channelTop = height - groundHeight - 28;
+    state.current.particles = Array.from({ length: 18 }, (_, i) => ({
+      x: (width / 18) * i,
+      y: channelTop + (i % 3) * 9,
+      len: 18 + (i % 4) * 8,
+    }));
   }
 
   function resizeCanvas() {
@@ -174,8 +188,22 @@
     }
   }
 
+  function updateCurrent(dt) {
+    const { current, width } = state;
+    current.phase += dt * 0.35;
+    // Gently alternate current direction over time
+    current.dir = Math.sin(current.phase) >= 0 ? 1 : -1;
+
+    const flowSpeed = current.strength * 2.2 * current.dir;
+    for (const p of current.particles) {
+      p.x += flowSpeed * dt;
+      if (p.x > width + p.len) p.x = -p.len;
+      if (p.x < -p.len) p.x = width + p.len;
+    }
+  }
+
   function updateBarge(dt) {
-    const { barge, ratchet, chains } = state;
+    const { barge, ratchet, chains, current } = state;
 
     // Determine hauling direction from keyboard or mouse hold
     let haulDir = chains.mouseHaulDir;
@@ -191,7 +219,11 @@
     }
 
     const loadFactor = barge.isLoaded ? barge.weightResistance : 1.0;
-    const targetVx = haulDir !== 0 ? haulDir * barge.baseSpeed * loadFactor : 0;
+    const haulForce = haulDir * barge.baseSpeed * loadFactor;
+    // Current pushes the barge; heavier loaded barge resists current more
+    const currentResistance = barge.isLoaded ? 0.55 : 0.85;
+    const currentForce = current.dir * current.strength * currentResistance;
+    const targetVx = haulForce + currentForce;
 
     // Smoothly damp toward target velocity to simulate heavy mass & weight resistance
     const damping = Math.min(1, dt * 4.5);
@@ -217,6 +249,7 @@
   function update(dt) {
     state.elapsed += dt;
     if (state.isRunning) {
+      updateCurrent(dt);
       updateBarge(dt);
       state.capstanAngle += (state.barge.vx / 45) * dt;
       updatePlayer(dt);
@@ -336,6 +369,22 @@
     ctx.lineTo(width, height);
     ctx.closePath();
     ctx.fill();
+  }
+
+  function drawCurrents() {
+    const { current } = state;
+    ctx.save();
+    ctx.strokeStyle = "rgba(0, 206, 201, 0.32)";
+    ctx.lineWidth = 2;
+    ctx.lineCap = "round";
+
+    for (const p of current.particles) {
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x + p.len * current.dir, p.y);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   function drawPlatforms() {
@@ -533,6 +582,7 @@
   function render() {
     drawBackground();
     drawCaveEnvironment();
+    drawCurrents();
     drawPlatforms();
     drawAnchorChains();
     drawCapstanNodes();
