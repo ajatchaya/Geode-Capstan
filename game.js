@@ -7,6 +7,12 @@
   const startOverlay = document.getElementById("startOverlay");
   const startButton = document.getElementById("startButton");
 
+  const keys = {
+    left: false,
+    right: false,
+    jump: false,
+  };
+
   const state = {
     isRunning: false,
     lastTime: 0,
@@ -15,7 +21,31 @@
     height: 0,
     capstanAngle: 0,
     platforms: [],
+    player: {
+      x: 0,
+      y: 0,
+      w: 28,
+      h: 40,
+      vx: 0,
+      vy: 0,
+      speed: 280,
+      jumpForce: 560,
+      gravity: 1400,
+      onGround: false,
+      facing: 1,
+    },
   };
+
+  function resetPlayer() {
+    const { width, height, player } = state;
+    const groundHeight = Math.max(48, height * 0.11);
+    player.x = width * 0.15;
+    player.y = height - groundHeight - player.h;
+    player.vx = 0;
+    player.vy = 0;
+    player.onGround = true;
+    player.facing = 1;
+  }
 
   function buildLevel() {
     const { width, height } = state;
@@ -45,12 +75,59 @@
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     buildLevel();
+    if (!state.isRunning) {
+      resetPlayer();
+    }
+  }
+
+  function updatePlayer(dt) {
+    const { player, platforms, width } = state;
+
+    // Horizontal movement
+    let moveDir = 0;
+    if (keys.left) moveDir -= 1;
+    if (keys.right) moveDir += 1;
+
+    player.vx = moveDir * player.speed;
+    if (moveDir !== 0) {
+      player.facing = moveDir;
+    }
+
+    player.x += player.vx * dt;
+    if (player.x < 0) player.x = 0;
+    if (player.x + player.w > width) player.x = width - player.w;
+
+    // Jumping
+    if (keys.jump && player.onGround) {
+      player.vy = -player.jumpForce;
+      player.onGround = false;
+    }
+
+    // Gravity & vertical movement
+    const prevBottom = player.y + player.h;
+    player.vy += player.gravity * dt;
+    player.y += player.vy * dt;
+    player.onGround = false;
+
+    // Platform & ground collision (landing from above)
+    for (const p of platforms) {
+      const withinX = player.x + player.w > p.x && player.x < p.x + p.w;
+      const crossedTop = prevBottom <= p.y + 4 && player.y + player.h >= p.y;
+
+      if (withinX && player.vy >= 0 && crossedTop) {
+        player.y = p.y - player.h;
+        player.vy = 0;
+        player.onGround = true;
+        break;
+      }
+    }
   }
 
   function update(dt) {
     state.elapsed += dt;
     if (state.isRunning) {
       state.capstanAngle += dt * 1.2;
+      updatePlayer(dt);
     }
   }
 
@@ -231,11 +308,33 @@
     ctx.restore();
   }
 
+  function drawPlayer() {
+    const { x, y, w, h, facing } = state.player;
+
+    ctx.save();
+
+    // Body
+    ctx.fillStyle = "#e17055";
+    ctx.fillRect(x, y + 10, w, h - 10);
+
+    // Helmet / head
+    ctx.fillStyle = "#fdcb6e";
+    ctx.fillRect(x + 2, y, w - 4, 14);
+
+    // Headlamp / visor facing direction
+    const visorX = facing === 1 ? x + w - 10 : x + 2;
+    ctx.fillStyle = "#00cec9";
+    ctx.fillRect(visorX, y + 4, 8, 5);
+
+    ctx.restore();
+  }
+
   function render() {
     drawBackground();
     drawCaveEnvironment();
     drawPlatforms();
     drawCapstan();
+    drawPlayer();
 
     if (state.isRunning) {
       ctx.fillStyle = "rgba(244, 246, 251, 0.85)";
@@ -261,10 +360,30 @@
   function startGame() {
     state.isRunning = true;
     state.elapsed = 0;
+    resetPlayer();
     startOverlay.classList.add("hidden");
   }
 
+  function handleKeyDown(e) {
+    if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = true;
+    if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = true;
+    if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
+      keys.jump = true;
+      if (state.isRunning) e.preventDefault();
+    }
+  }
+
+  function handleKeyUp(e) {
+    if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = false;
+    if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = false;
+    if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
+      keys.jump = false;
+    }
+  }
+
   window.addEventListener("resize", resizeCanvas);
+  window.addEventListener("keydown", handleKeyDown);
+  window.addEventListener("keyup", handleKeyUp);
   startButton.addEventListener("click", startGame);
 
   resizeCanvas();
