@@ -39,6 +39,14 @@
       phase: 0,
       particles: [],
     },
+    chutes: {
+      left: { x: 0, y: 0, w: 38, h: 64, count: 0, flash: 0 },
+      right: { x: 0, y: 0, w: 38, h: 64, count: 0, flash: 0 },
+      target: 5,
+      maxImbalance: 2,
+      cooldown: 0,
+      objectiveComplete: false,
+    },
     platforms: [],
     barge: {
       x: 0,
@@ -120,6 +128,13 @@
       y: channelTop + (i % 3) * 9,
       len: 18 + (i % 4) * 8,
     }));
+
+    // Position left and right output chutes above each capstan dock
+    const chuteY = barge.y - 78;
+    state.chutes.left.x = width * 0.05;
+    state.chutes.left.y = chuteY;
+    state.chutes.right.x = width * 0.95 - state.chutes.right.w;
+    state.chutes.right.y = chuteY;
   }
 
   function resizeCanvas() {
@@ -246,11 +261,44 @@
     chains.rightTension += (targetRight - chains.rightTension) * Math.min(1, dt * 6);
   }
 
+  function updateChutes(dt) {
+    const { chutes, barge } = state;
+    if (chutes.left.flash > 0) chutes.left.flash = Math.max(0, chutes.left.flash - dt * 2.5);
+    if (chutes.right.flash > 0) chutes.right.flash = Math.max(0, chutes.right.flash - dt * 2.5);
+    if (chutes.cooldown > 0) chutes.cooldown = Math.max(0, chutes.cooldown - dt);
+
+    if (chutes.objectiveComplete) return;
+
+    // Distribute supply when barge reaches left or right output chute
+    if (chutes.cooldown <= 0) {
+      if (barge.x <= barge.minX + 6) {
+        chutes.left.count += 1;
+        chutes.left.flash = 1;
+        chutes.cooldown = 1.1;
+      } else if (barge.x >= barge.maxX - 6) {
+        chutes.right.count += 1;
+        chutes.right.flash = 1;
+        chutes.cooldown = 1.1;
+      }
+    }
+
+    const imbalance = Math.abs(chutes.left.count - chutes.right.count);
+    if (
+      chutes.left.count >= chutes.target &&
+      chutes.right.count >= chutes.target &&
+      imbalance <= chutes.maxImbalance
+    ) {
+      chutes.objectiveComplete = true;
+      state.ratchet.locked = true;
+    }
+  }
+
   function update(dt) {
     state.elapsed += dt;
     if (state.isRunning) {
       updateCurrent(dt);
       updateBarge(dt);
+      updateChutes(dt);
       state.capstanAngle += (state.barge.vx / 45) * dt;
       updatePlayer(dt);
     }
@@ -579,22 +627,150 @@
     ctx.restore();
   }
 
+  function drawChutes() {
+    const { left, right } = state.chutes;
+
+    [
+      { chute: left, isLeft: true },
+      { chute: right, isLeft: false },
+    ].forEach(({ chute, isLeft }) => {
+      const { x, y, w, h, flash, count } = chute;
+      ctx.save();
+
+      // Chute funnel body
+      ctx.fillStyle = flash > 0 ? "#00cec9" : "#2d3436";
+      ctx.strokeStyle = flash > 0 ? "#ffffff" : "#6c5ce7";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      if (isLeft) {
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + w, y);
+        ctx.lineTo(x + w - 6, y + h);
+        ctx.lineTo(x + 6, y + h);
+      } else {
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + w, y);
+        ctx.lineTo(x + w - 6, y + h);
+        ctx.lineTo(x + 6, y + h);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Supply counter label above chute
+      ctx.fillStyle = "#f4f6fb";
+      ctx.font = "700 13px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`${count}/${state.chutes.target}`, x + w / 2, y - 8);
+
+      ctx.restore();
+    });
+  }
+
+  function drawSupplyHUD() {
+    if (!state.isRunning) return;
+    const { width, height, chutes } = state;
+    const { left, right, target, maxImbalance, objectiveComplete } = chutes;
+    const imbalance = Math.abs(left.count - right.count);
+    const balanced = imbalance <= maxImbalance;
+
+    const panelW = Math.min(380, width - 32);
+    const panelH = 54;
+    const panelX = (width - panelW) / 2;
+    const panelY = 12;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 20, 35, 0.82)";
+    ctx.strokeStyle = objectiveComplete
+      ? "#00b894"
+      : balanced
+      ? "rgba(108, 92, 231, 0.65)"
+      : "#ff7675";
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(panelX, panelY, panelW, panelH);
+    ctx.strokeRect(panelX, panelY, panelW, panelH);
+
+    // Left progress bar
+    const barW = panelW * 0.34;
+    const barH = 10;
+    const leftRatio = Math.min(1, left.count / target);
+    const rightRatio = Math.min(1, right.count / target);
+
+    ctx.fillStyle = "#dfe6e9";
+    ctx.font = "600 11px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(`LEFT ${left.count}/${target}`, panelX + 12, panelY + 18);
+    ctx.fillStyle = "rgba(255,255,255,0.14)";
+    ctx.fillRect(panelX + 12, panelY + 25, barW, barH);
+    ctx.fillStyle = "#00cec9";
+    ctx.fillRect(panelX + 12, panelY + 25, barW * leftRatio, barH);
+
+    // Right progress bar
+    const rightBarX = panelX + panelW - 12 - barW;
+    ctx.fillStyle = "#dfe6e9";
+    ctx.textAlign = "right";
+    ctx.fillText(`RIGHT ${right.count}/${target}`, panelX + panelW - 12, panelY + 18);
+    ctx.fillStyle = "rgba(255,255,255,0.14)";
+    ctx.fillRect(rightBarX, panelY + 25, barW, barH);
+    ctx.fillStyle = "#a29bfe";
+    ctx.fillRect(rightBarX, panelY + 25, barW * rightRatio, barH);
+
+    // Center balance status
+    ctx.textAlign = "center";
+    ctx.font = "700 11px system-ui, sans-serif";
+    if (objectiveComplete) {
+      ctx.fillStyle = "#00b894";
+      ctx.fillText("BALANCED! OBJECTIVE COMPLETE", width / 2, panelY + 46);
+    } else if (balanced) {
+      ctx.fillStyle = "#81ecec";
+      ctx.fillText(`BALANCE OK (diff: ${imbalance})`, width / 2, panelY + 46);
+    } else {
+      ctx.fillStyle = "#ff7675";
+      ctx.fillText(`IMBALANCED! (diff: ${imbalance})`, width / 2, panelY + 46);
+    }
+
+    // Victory banner overlay
+    if (objectiveComplete) {
+      const bannerW = Math.min(340, width - 40);
+      const bannerH = 68;
+      const bx = (width - bannerW) / 2;
+      const by = height * 0.28;
+      ctx.fillStyle = "rgba(11, 14, 23, 0.9)";
+      ctx.strokeStyle = "#00b894";
+      ctx.lineWidth = 2;
+      ctx.fillRect(bx, by, bannerW, bannerH);
+      ctx.strokeRect(bx, by, bannerW, bannerH);
+
+      ctx.fillStyle = "#00b894";
+      ctx.font = "700 18px system-ui, sans-serif";
+      ctx.fillText("Balanced Supply Complete!", width / 2, by + 28);
+      ctx.fillStyle = "#f4f6fb";
+      ctx.font = "500 12px system-ui, sans-serif";
+      ctx.fillText(`Time: ${state.elapsed.toFixed(1)}s  •  Press Enter to restart`, width / 2, by + 50);
+    }
+
+    ctx.restore();
+  }
+
   function render() {
     drawBackground();
     drawCaveEnvironment();
     drawCurrents();
     drawPlatforms();
+    drawChutes();
     drawAnchorChains();
     drawCapstanNodes();
     drawBarge();
     drawPlayer();
+    drawSupplyHUD();
 
     if (state.isRunning) {
       ctx.fillStyle = "rgba(244, 246, 251, 0.85)";
-      ctx.font = "600 14px system-ui, sans-serif";
-      const loadText = state.barge.isLoaded ? " | Barge: Loaded (50% speed)" : "";
-      const ratchetText = state.ratchet.locked ? " | Ratchet: LOCKED (E/Click)" : " | Ratchet: Unlocked (E/Click)";
-      ctx.fillText(`Running: ${state.elapsed.toFixed(1)}s${loadText}${ratchetText}`, 16, 28);
+      ctx.font = "600 13px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      const loadText = state.barge.isLoaded ? " | Loaded" : "";
+      const ratchetText = state.ratchet.locked ? " | LOCKED" : " | Unlocked";
+      ctx.fillText(`${state.elapsed.toFixed(1)}s${loadText}${ratchetText}`, 16, 26);
     }
   }
 
@@ -615,6 +791,13 @@
   function startGame() {
     state.isRunning = true;
     state.elapsed = 0;
+    state.ratchet.locked = false;
+    state.chutes.left.count = 0;
+    state.chutes.left.flash = 0;
+    state.chutes.right.count = 0;
+    state.chutes.right.flash = 0;
+    state.chutes.cooldown = 0;
+    state.chutes.objectiveComplete = false;
     resetPlayer();
     startOverlay.classList.add("hidden");
   }
@@ -676,6 +859,9 @@
     }
     if ((e.code === "KeyE" || e.code === "KeyR") && !e.repeat) {
       toggleRatchet();
+    }
+    if (e.code === "Enter" && state.chutes.objectiveComplete) {
+      startGame();
     }
   }
 
