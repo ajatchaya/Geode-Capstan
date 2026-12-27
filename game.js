@@ -97,13 +97,22 @@
   }
 
   function buildShards() {
-    const { width, height } = state;
-    // Prepared for Level 2 (inactive in Level 1)
-    state.shards = [
-      { x: width * 0.3, baseY: height * 0.24, y: height * 0.24, w: 18, h: 34, amp: height * 0.18, speed: 1.8, phase: 0 },
-      { x: width * 0.5, baseY: height * 0.2, y: height * 0.2, w: 18, h: 36, amp: height * 0.22, speed: 2.2, phase: 1.6 },
-      { x: width * 0.7, baseY: height * 0.26, y: height * 0.26, w: 18, h: 34, amp: height * 0.18, speed: 1.9, phase: 3.1 },
-    ];
+    const { width, height, level } = state;
+    if (level >= 2) {
+      state.shards = [
+        { x: width * 0.22, baseY: height * 0.22, y: height * 0.22, w: 18, h: 34, amp: height * 0.24, speed: 2.0, phase: 0 },
+        { x: width * 0.4, baseY: height * 0.18, y: height * 0.18, w: 18, h: 36, amp: height * 0.28, speed: 2.4, phase: 1.3 },
+        { x: width * 0.58, baseY: height * 0.2, y: height * 0.2, w: 18, h: 36, amp: height * 0.26, speed: 2.2, phase: 2.7 },
+        { x: width * 0.76, baseY: height * 0.24, y: height * 0.24, w: 18, h: 34, amp: height * 0.24, speed: 2.1, phase: 4.1 },
+      ];
+    } else {
+      // Prepared for Level 2 (inactive in Level 1)
+      state.shards = [
+        { x: width * 0.3, baseY: height * 0.24, y: height * 0.24, w: 18, h: 34, amp: height * 0.18, speed: 1.8, phase: 0 },
+        { x: width * 0.5, baseY: height * 0.2, y: height * 0.2, w: 18, h: 36, amp: height * 0.22, speed: 2.2, phase: 1.6 },
+        { x: width * 0.7, baseY: height * 0.26, y: height * 0.26, w: 18, h: 34, amp: height * 0.18, speed: 1.9, phase: 3.1 },
+      ];
+    }
   }
 
   function buildLevel() {
@@ -947,6 +956,20 @@
     state.gameOver = false;
     state.elapsed = 0;
     state.ratchet.locked = false;
+
+    // Scale challenge for Level 2
+    if (levelNum >= 2) {
+      state.current.strength = 68;
+      state.barge.weightResistance = 0.42;
+      state.chutes.target = 7;
+      state.chutes.maxImbalance = 1;
+    } else {
+      state.current.strength = 45;
+      state.barge.weightResistance = 0.5;
+      state.chutes.target = 5;
+      state.chutes.maxImbalance = 2;
+    }
+
     state.chutes.left.count = 0;
     state.chutes.left.flash = 0;
     state.chutes.right.count = 0;
