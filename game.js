@@ -17,6 +17,8 @@
 
   const state = {
     isRunning: false,
+    level: 1,
+    gameOver: false,
     lastTime: 0,
     elapsed: 0,
     width: 0,
@@ -48,6 +50,7 @@
       cooldown: 0,
       objectiveComplete: false,
     },
+    shards: [],
     platforms: [],
     barge: {
       x: 0,
@@ -74,6 +77,9 @@
       gravity: 1400,
       onGround: false,
       facing: 1,
+      hp: 3,
+      maxHp: 3,
+      invulnTimer: 0,
     },
   };
 
@@ -86,6 +92,18 @@
     player.vy = 0;
     player.onGround = true;
     player.facing = 1;
+    player.hp = player.maxHp;
+    player.invulnTimer = 0;
+  }
+
+  function buildShards() {
+    const { width, height } = state;
+    // Prepared for Level 2 (inactive in Level 1)
+    state.shards = [
+      { x: width * 0.3, baseY: height * 0.24, y: height * 0.24, w: 18, h: 34, amp: height * 0.18, speed: 1.8, phase: 0 },
+      { x: width * 0.5, baseY: height * 0.2, y: height * 0.2, w: 18, h: 36, amp: height * 0.22, speed: 2.2, phase: 1.6 },
+      { x: width * 0.7, baseY: height * 0.26, y: height * 0.26, w: 18, h: 34, amp: height * 0.18, speed: 1.9, phase: 3.1 },
+    ];
   }
 
   function buildLevel() {
@@ -136,6 +154,8 @@
     state.chutes.left.y = chuteY;
     state.chutes.right.x = width * 0.95 - state.chutes.right.w;
     state.chutes.right.y = chuteY;
+
+    buildShards();
   }
 
   function resizeCanvas() {
@@ -294,12 +314,49 @@
     }
   }
 
+  function updateShards(dt) {
+    // Hazards are prepared for Level 2 and remain inactive in Level 1
+    if (state.level < 2 || state.gameOver || state.chutes.objectiveComplete) return;
+
+    const { player, shards } = state;
+    if (player.invulnTimer > 0) {
+      player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+    }
+
+    for (const s of shards) {
+      s.phase += s.speed * dt;
+      const wave = Math.sin(s.phase);
+      s.y = s.baseY + (wave * 0.5 + 0.5) * s.amp;
+      s.warning = wave < -0.55; // Telegraph before downward plunge
+
+      // AABB collision detection with player
+      if (player.invulnTimer <= 0) {
+        const hit =
+          player.x < s.x + s.w &&
+          player.x + player.w > s.x &&
+          player.y < s.y + s.h &&
+          player.y + player.h > s.y;
+
+        if (hit) {
+          player.hp = Math.max(0, player.hp - 1);
+          player.invulnTimer = 1.2;
+          player.vy = -260;
+          if (player.hp <= 0) {
+            state.gameOver = true;
+            state.ratchet.locked = true;
+          }
+        }
+      }
+    }
+  }
+
   function update(dt) {
     state.elapsed += dt;
-    if (state.isRunning) {
+    if (state.isRunning && !state.gameOver) {
       updateCurrent(dt);
       updateBarge(dt);
       updateChutes(dt);
+      updateShards(dt);
       state.capstanAngle += (state.barge.vx / 45) * dt;
       updatePlayer(dt);
     }
@@ -607,8 +664,59 @@
     ctx.restore();
   }
 
+  function drawShards() {
+    if (state.level < 2) return;
+
+    state.shards.forEach((s) => {
+      const cx = s.x + s.w / 2;
+      ctx.save();
+
+      // Warning pulse ring before plunging
+      if (s.warning) {
+        ctx.beginPath();
+        ctx.arc(cx, s.y + s.h / 2, 24, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(255, 118, 117, 0.75)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.strokeStyle = "rgba(255, 118, 117, 0.35)";
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(cx, s.y + s.h);
+        ctx.lineTo(cx, s.baseY + s.amp + s.h);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Glowing crystal shard body
+      ctx.shadowColor = s.warning ? "#ff7675" : "#e84393";
+      ctx.shadowBlur = s.warning ? 18 : 12;
+      ctx.fillStyle = s.warning ? "#ff7675" : "#fd79a8";
+      ctx.beginPath();
+      ctx.moveTo(cx, s.y);
+      ctx.lineTo(s.x + s.w, s.y + s.h * 0.45);
+      ctx.lineTo(cx, s.y + s.h);
+      ctx.lineTo(s.x, s.y + s.h * 0.45);
+      ctx.closePath();
+      ctx.fill();
+
+      // Inner bright facet
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.5)";
+      ctx.beginPath();
+      ctx.moveTo(cx, s.y + 4);
+      ctx.lineTo(s.x + s.w - 4, s.y + s.h * 0.45);
+      ctx.lineTo(cx, s.y + s.h * 0.55);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    });
+  }
+
   function drawPlayer() {
-    const { x, y, w, h, facing } = state.player;
+    const { x, y, w, h, facing, invulnTimer } = state.player;
+    if (invulnTimer > 0 && Math.floor(invulnTimer * 12) % 2 === 0) return;
 
     ctx.save();
 
@@ -782,8 +890,31 @@
     drawAnchorChains();
     drawCapstanNodes();
     drawBarge();
+    drawShards();
     drawPlayer();
     drawSupplyHUD();
+
+    if (state.isRunning && state.gameOver) {
+      const { width, height } = state;
+      const bw = Math.min(340, width - 40);
+      const bh = 74;
+      const bx = (width - bw) / 2;
+      const by = height * 0.28;
+      ctx.save();
+      ctx.fillStyle = "rgba(11, 14, 23, 0.92)";
+      ctx.strokeStyle = "#ff7675";
+      ctx.lineWidth = 2;
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeRect(bx, by, bw, bh);
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#ff7675";
+      ctx.font = "700 18px system-ui, sans-serif";
+      ctx.fillText("Sharded! Level Failed", width / 2, by + 30);
+      ctx.fillStyle = "#f4f6fb";
+      ctx.font = "500 12px system-ui, sans-serif";
+      ctx.fillText("Press Enter to retry level", width / 2, by + 54);
+      ctx.restore();
+    }
 
     if (state.isRunning) {
       ctx.fillStyle = "rgba(244, 246, 251, 0.85)";
@@ -791,7 +922,8 @@
       ctx.textAlign = "left";
       const loadText = state.barge.isLoaded ? " | Loaded" : "";
       const ratchetText = state.ratchet.locked ? " | LOCKED" : " | Unlocked";
-      ctx.fillText(`${state.elapsed.toFixed(1)}s${loadText}${ratchetText}`, 16, 26);
+      const hpText = state.level >= 2 ? ` | HP: ${state.player.hp}/${state.player.maxHp}` : "";
+      ctx.fillText(`L${state.level} • ${state.elapsed.toFixed(1)}s${loadText}${ratchetText}${hpText}`, 16, 26);
     }
   }
 
@@ -809,8 +941,10 @@
     requestAnimationFrame(gameLoop);
   }
 
-  function startGame() {
+  function startGame(levelNum = 1) {
     state.isRunning = true;
+    state.level = levelNum;
+    state.gameOver = false;
     state.elapsed = 0;
     state.ratchet.locked = false;
     state.chutes.left.count = 0;
@@ -819,6 +953,7 @@
     state.chutes.right.flash = 0;
     state.chutes.cooldown = 0;
     state.chutes.objectiveComplete = false;
+    buildShards();
     resetPlayer();
     startOverlay.classList.add("hidden");
   }
@@ -882,8 +1017,10 @@
     if ((e.code === "KeyE" || e.code === "KeyR") && !e.repeat) {
       toggleRatchet();
     }
-    if (e.code === "Enter" && state.chutes.objectiveComplete) {
-      startGame();
+    if (e.code === "Enter" && state.gameOver) {
+      startGame(state.level);
+    } else if (e.code === "Enter" && state.chutes.objectiveComplete) {
+      startGame(state.level === 1 ? 2 : 1);
     }
   }
 
