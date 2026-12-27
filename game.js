@@ -1080,7 +1080,7 @@
   }
 
   function toggleRatchet() {
-    if (!state.isRunning) return;
+    if (!state.isRunning || state.isPaused || state.gameOver || state.chutes.objectiveComplete) return;
     state.ratchet.locked = !state.ratchet.locked;
     state.ratchet.tutorialDone = true;
   }
@@ -1106,8 +1106,11 @@
     canvas.style.cursor = state.ratchet.hoveredNode !== -1 ? "pointer" : "default";
   }
 
+  let mouseDownTime = 0;
+
   function handleMouseDown(e) {
-    if (!state.isRunning) return;
+    if (!state.isRunning || state.isPaused) return;
+    mouseDownTime = performance.now();
     const { x, y } = getCanvasCoords(e);
     const idx = findHoveredNode(x, y);
     if (idx === 0) state.chains.mouseHaulDir = -1;
@@ -1119,9 +1122,10 @@
   }
 
   function handleMouseClick(e) {
-    if (!state.isRunning) return;
-    const { x, y } = getCanvasCoords(e);
-    if (findHoveredNode(x, y) !== -1 && state.chains.mouseHaulDir === 0) {
+    if (!state.isRunning || state.isPaused) return;
+    const heldMs = performance.now() - mouseDownTime;
+    // Quick click toggles ratchet; holding >= 200ms only hauls
+    if (heldMs < 200 && findHoveredNode(getCanvasCoords(e).x, getCanvasCoords(e).y) !== -1) {
       toggleRatchet();
     }
   }
