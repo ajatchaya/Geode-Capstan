@@ -847,13 +847,25 @@
       ctx.fillText(`LVL 1 • IMBALANCED (diff: ${imbalance})`, width / 2, panelY + 46);
     }
 
-    // Subtle Level 1 objective subtitle below panel
-    ctx.fillStyle = "rgba(244, 246, 251, 0.72)";
+    // Barge hauling progress bar inside bottom of panel
+    const { barge, ratchet, chains } = state;
+    const bargeSpan = Math.max(1, barge.maxX - barge.minX);
+    const bargeProgress = Math.max(0, Math.min(1, (barge.x - barge.minX) / bargeSpan));
+    const trackX = panelX + 12;
+    const trackW = panelW - 24;
+    const trackY = panelY + panelH + 4;
+    ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+    ctx.fillRect(trackX, trackY, trackW, 6);
+    ctx.fillStyle = ratchet.locked ? "#ff7675" : "#fdcb6e";
+    ctx.fillRect(trackX + bargeProgress * (trackW - 18), trackY - 1, 18, 8);
+
+    // Subtle objective subtitle below progress track
+    ctx.fillStyle = "rgba(244, 246, 251, 0.78)";
     ctx.font = "500 11px system-ui, sans-serif";
     ctx.fillText(
-      `Level 1 Objective: Deliver ${target} to each chute (max diff ${maxImbalance})  •  Q/C: Haul  •  E/R: Lock`,
+      `Level ${state.level} Objective: Deliver ${target} to each chute (max diff ${maxImbalance})  •  Q/C: Haul  •  E/R: Lock`,
       width / 2,
-      panelY + panelH + 14
+      panelY + panelH + 24
     );
 
     // One-time ratchet tutorial callout
@@ -863,7 +875,7 @@
       ctx.fillText(
         "Tip: Press E / R or click a quartz wheel to lock the ratchet against the current!",
         width / 2,
-        panelY + panelH + 34
+        panelY + panelH + 44
       );
     }
 
@@ -937,13 +949,24 @@
     }
 
     if (state.isRunning) {
-      ctx.fillStyle = "rgba(244, 246, 251, 0.85)";
-      ctx.font = "600 13px system-ui, sans-serif";
+      ctx.fillStyle = "rgba(244, 246, 251, 0.9)";
+      ctx.font = "600 12px system-ui, sans-serif";
       ctx.textAlign = "left";
-      const loadText = state.barge.isLoaded ? " | Loaded" : "";
-      const ratchetText = state.ratchet.locked ? " | LOCKED" : " | Unlocked";
-      const hpText = state.level >= 2 ? ` | HP: ${state.player.hp}/${state.player.maxHp}` : "";
-      ctx.fillText(`L${state.level} • ${state.elapsed.toFixed(1)}s${loadText}${ratchetText}${hpText}`, 16, 26);
+      const capstanStatus = state.ratchet.locked
+        ? "LOCKED"
+        : state.chains.haulDir === -1
+        ? "HAULING LEFT"
+        : state.chains.haulDir === 1
+        ? "HAULING RIGHT"
+        : "IDLE";
+      const playerState = state.barge.isLoaded ? "On Barge (Loaded)" : "On Foot";
+      ctx.fillText(
+        `LEVEL ${state.level}  •  HP: ${state.player.hp}/${state.player.maxHp} (${playerState})`,
+        16,
+        24
+      );
+      ctx.fillStyle = "rgba(162, 155, 254, 0.92)";
+      ctx.fillText(`Capstan: ${capstanStatus}  •  Time: ${state.elapsed.toFixed(1)}s`, 16, 42);
     }
   }
 
