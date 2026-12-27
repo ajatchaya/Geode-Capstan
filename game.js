@@ -715,19 +715,28 @@
     ctx.fillStyle = "#a29bfe";
     ctx.fillRect(rightBarX, panelY + 25, barW * rightRatio, barH);
 
-    // Center balance status
+    // Center balance status & Level 1 objective
     ctx.textAlign = "center";
     ctx.font = "700 11px system-ui, sans-serif";
     if (objectiveComplete) {
       ctx.fillStyle = "#00b894";
-      ctx.fillText("BALANCED! OBJECTIVE COMPLETE", width / 2, panelY + 46);
+      ctx.fillText("LEVEL 1 COMPLETE!", width / 2, panelY + 46);
     } else if (balanced) {
       ctx.fillStyle = "#81ecec";
-      ctx.fillText(`BALANCE OK (diff: ${imbalance})`, width / 2, panelY + 46);
+      ctx.fillText(`LVL 1 • BALANCED (diff: ${imbalance})`, width / 2, panelY + 46);
     } else {
       ctx.fillStyle = "#ff7675";
-      ctx.fillText(`IMBALANCED! (diff: ${imbalance})`, width / 2, panelY + 46);
+      ctx.fillText(`LVL 1 • IMBALANCED (diff: ${imbalance})`, width / 2, panelY + 46);
     }
+
+    // Subtle Level 1 objective subtitle below panel
+    ctx.fillStyle = "rgba(244, 246, 251, 0.72)";
+    ctx.font = "500 11px system-ui, sans-serif";
+    ctx.fillText(
+      `Level 1 Objective: Deliver ${target} to each chute (max diff ${maxImbalance})  •  Q/C: Haul  •  E/R: Lock`,
+      width / 2,
+      panelY + panelH + 14
+    );
 
     // Victory banner overlay
     if (objectiveComplete) {
