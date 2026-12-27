@@ -15,6 +15,12 @@
   const gameOverStats = document.getElementById("gameOverStats");
   const retryButton = document.getElementById("retryButton");
   const menuRestartButton = document.getElementById("menuRestartButton");
+  const hudControls = document.getElementById("hudControls");
+  const pauseButton = document.getElementById("pauseButton");
+  const hudRestartButton = document.getElementById("hudRestartButton");
+  const pauseOverlay = document.getElementById("pauseOverlay");
+  const resumeButton = document.getElementById("resumeButton");
+  const pauseRestartButton = document.getElementById("pauseRestartButton");
 
   const keys = {
     left: false,
@@ -26,6 +32,7 @@
 
   const state = {
     isRunning: false,
+    isPaused: false,
     level: 1,
     gameOver: false,
     lastTime: 0,
@@ -371,8 +378,8 @@
   }
 
   function update(dt) {
-    state.elapsed += dt;
-    if (state.isRunning && !state.gameOver) {
+    state.elapsed += state.isRunning && !state.isPaused && !state.gameOver && !state.chutes.objectiveComplete ? dt : 0;
+    if (state.isRunning && !state.isPaused && !state.gameOver) {
       updateCurrent(dt);
       updateBarge(dt);
       updateChutes(dt);
@@ -1008,14 +1015,37 @@
     gameOverOverlay.classList.remove("hidden");
   }
 
+  function togglePause() {
+    if (!state.isRunning || state.gameOver || state.chutes.objectiveComplete) return;
+    state.isPaused = !state.isPaused;
+    pauseOverlay.classList.toggle("hidden", !state.isPaused);
+    pauseButton.textContent = state.isPaused ? "Resume" : "Pause";
+  }
+
   function startGame(levelNum = 1) {
     state.isRunning = true;
+    state.isPaused = false;
     state.level = levelNum;
     state.gameOver = false;
     state.elapsed = 0;
+    state.capstanAngle = 0;
     state.ratchet.locked = false;
+    state.ratchet.hoveredNode = -1;
 
-    // Scale challenge for Level 2
+    // Reset input state
+    keys.left = false;
+    keys.right = false;
+    keys.jump = false;
+    keys.haulLeft = false;
+    keys.haulRight = false;
+    state.chains.leftTension = 0.25;
+    state.chains.rightTension = 0.25;
+    state.chains.haulDir = 0;
+    state.chains.mouseHaulDir = 0;
+
+    // Reset current state & scale challenge for Level 2
+    state.current.phase = 0;
+    state.current.dir = 1;
     if (levelNum >= 2) {
       state.current.strength = 68;
       state.barge.weightResistance = 0.42;
@@ -1028,6 +1058,11 @@
       state.chutes.maxImbalance = 2;
     }
 
+    // Reset barge position & load
+    state.barge.x = state.width * 0.42;
+    state.barge.vx = 0;
+    state.barge.isLoaded = false;
+
     state.chutes.left.count = 0;
     state.chutes.left.flash = 0;
     state.chutes.right.count = 0;
@@ -1036,7 +1071,10 @@
     state.chutes.objectiveComplete = false;
     buildShards();
     resetPlayer();
+    pauseButton.textContent = "Pause";
+    hudControls.classList.remove("hidden");
     startOverlay.classList.add("hidden");
+    pauseOverlay.classList.add("hidden");
     victoryOverlay.classList.add("hidden");
     gameOverOverlay.classList.add("hidden");
   }
@@ -1100,6 +1138,12 @@
     if ((e.code === "KeyE" || e.code === "KeyR") && !e.repeat) {
       toggleRatchet();
     }
+    if ((e.code === "KeyP" || e.code === "Escape") && !e.repeat) {
+      togglePause();
+    }
+    if (e.code === "KeyF" && !e.repeat && state.isRunning) {
+      startGame(state.level);
+    }
     if (e.code === "Enter" && state.gameOver) {
       startGame(state.level);
     } else if (e.code === "Enter" && state.chutes.objectiveComplete) {
@@ -1129,6 +1173,10 @@
   victoryRestartButton.addEventListener("click", () => startGame(state.level));
   retryButton.addEventListener("click", () => startGame(state.level));
   menuRestartButton.addEventListener("click", () => startGame(1));
+  pauseButton.addEventListener("click", togglePause);
+  hudRestartButton.addEventListener("click", () => startGame(state.level));
+  resumeButton.addEventListener("click", togglePause);
+  pauseRestartButton.addEventListener("click", () => startGame(state.level));
 
   resizeCanvas();
   requestAnimationFrame(gameLoop);

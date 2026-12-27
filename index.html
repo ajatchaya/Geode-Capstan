@@ -11,11 +11,34 @@
     <div class="game-container" id="gameContainer">
       <canvas id="gameCanvas" aria-label="Geode-Capstan 2D Game Canvas"></canvas>
 
+      <div class="hud-controls hidden" id="hudControls">
+        <button id="pauseButton" class="btn-hud" type="button" title="Pause (P / Esc)">Pause</button>
+        <button id="hudRestartButton" class="btn-hud" type="button" title="Instant Restart (F)">Restart</button>
+      </div>
+
       <div class="overlay" id="startOverlay">
         <div class="menu-card">
           <h1 class="game-title">Geode-Capstan</h1>
           <p class="game-subtitle">2D HTML5 Canvas Game</p>
+          <div class="controls-box">
+            <p><strong>Keyboard:</strong> A/D or Arrows Move &bull; Space/W/Up Jump &bull; Q/C Haul Left/Right &bull; E/R Lock Ratchet &bull; P/Esc Pause &bull; F Restart</p>
+            <p><strong>Mouse:</strong> Hold Left/Right quartz wheel to haul &bull; Click a wheel to toggle ratchet lock</p>
+          </div>
           <button id="startButton" class="btn-start" type="button">Start Game</button>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="pauseOverlay">
+        <div class="menu-card">
+          <h2 class="game-title">Paused</h2>
+          <div class="controls-box">
+            <p><strong>Keyboard:</strong> A/D or Arrows Move &bull; Space/W/Up Jump &bull; Q/C Haul &bull; E/R Lock Ratchet &bull; P/Esc Resume &bull; F Restart</p>
+            <p><strong>Mouse:</strong> Hold Left/Right quartz wheel to haul &bull; Click a wheel to toggle ratchet lock</p>
+          </div>
+          <div class="btn-group">
+            <button id="resumeButton" class="btn-start" type="button">Resume</button>
+            <button id="pauseRestartButton" class="btn-secondary" type="button">Restart Level</button>
+          </div>
         </div>
       </div>
 
