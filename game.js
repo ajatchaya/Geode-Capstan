@@ -881,10 +881,21 @@
 
       ctx.fillStyle = "#00b894";
       ctx.font = "700 18px system-ui, sans-serif";
-      ctx.fillText("Balanced Supply Complete!", width / 2, by + 28);
+      const isFinal = state.level >= 2;
+      ctx.fillText(
+        isFinal ? "All Levels Complete!" : "Level 1 Complete!",
+        width / 2,
+        by + 28
+      );
       ctx.fillStyle = "#f4f6fb";
       ctx.font = "500 12px system-ui, sans-serif";
-      ctx.fillText(`Time: ${state.elapsed.toFixed(1)}s  •  Press Enter to restart`, width / 2, by + 50);
+      ctx.fillText(
+        isFinal
+          ? `Time: ${state.elapsed.toFixed(1)}s  •  Press Enter to play again`
+          : `Time: ${state.elapsed.toFixed(1)}s  •  Press Enter for Level 2`,
+        width / 2,
+        by + 50
+      );
     }
 
     ctx.restore();
