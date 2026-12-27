@@ -26,6 +26,7 @@
     ratchet: {
       locked: false,
       hoveredNode: -1,
+      tutorialDone: false,
     },
     chains: {
       leftTension: 0.25,
@@ -738,6 +739,17 @@
       panelY + panelH + 14
     );
 
+    // One-time ratchet tutorial callout
+    if (!state.ratchet.tutorialDone && !objectiveComplete) {
+      ctx.fillStyle = "rgba(253, 203, 110, 0.92)";
+      ctx.font = "600 12px system-ui, sans-serif";
+      ctx.fillText(
+        "Tip: Press E / R or click a quartz wheel to lock the ratchet against the current!",
+        width / 2,
+        panelY + panelH + 34
+      );
+    }
+
     // Victory banner overlay
     if (objectiveComplete) {
       const bannerW = Math.min(340, width - 40);
@@ -814,6 +826,7 @@
   function toggleRatchet() {
     if (!state.isRunning) return;
     state.ratchet.locked = !state.ratchet.locked;
+    state.ratchet.tutorialDone = true;
   }
 
   function getCanvasCoords(e) {
