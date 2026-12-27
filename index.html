@@ -18,6 +18,28 @@
           <button id="startButton" class="btn-start" type="button">Start Game</button>
         </div>
       </div>
+
+      <div class="overlay hidden" id="victoryOverlay">
+        <div class="menu-card">
+          <h2 class="game-title" id="victoryTitle">Level 1 Complete!</h2>
+          <p class="game-subtitle" id="victoryStats">Balanced supply achieved.</p>
+          <div class="btn-group">
+            <button id="continueButton" class="btn-start" type="button">Continue to Level 2</button>
+            <button id="victoryRestartButton" class="btn-secondary" type="button">Restart</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="gameOverOverlay">
+        <div class="menu-card">
+          <h2 class="game-title game-title--danger">Game Over</h2>
+          <p class="game-subtitle" id="gameOverStats">You were shattered by resonant crystal shards.</p>
+          <div class="btn-group">
+            <button id="retryButton" class="btn-start" type="button">Retry Level</button>
+            <button id="menuRestartButton" class="btn-secondary" type="button">Restart from Level 1</button>
+          </div>
+        </div>
+      </div>
     </div>
   </main>
 

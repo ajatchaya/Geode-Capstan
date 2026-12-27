@@ -6,6 +6,15 @@
   const gameContainer = document.getElementById("gameContainer");
   const startOverlay = document.getElementById("startOverlay");
   const startButton = document.getElementById("startButton");
+  const victoryOverlay = document.getElementById("victoryOverlay");
+  const victoryTitle = document.getElementById("victoryTitle");
+  const victoryStats = document.getElementById("victoryStats");
+  const continueButton = document.getElementById("continueButton");
+  const victoryRestartButton = document.getElementById("victoryRestartButton");
+  const gameOverOverlay = document.getElementById("gameOverOverlay");
+  const gameOverStats = document.getElementById("gameOverStats");
+  const retryButton = document.getElementById("retryButton");
+  const menuRestartButton = document.getElementById("menuRestartButton");
 
   const keys = {
     left: false,
@@ -320,6 +329,7 @@
     ) {
       chutes.objectiveComplete = true;
       state.ratchet.locked = true;
+      showVictoryScreen();
     }
   }
 
@@ -353,6 +363,7 @@
           if (player.hp <= 0) {
             state.gameOver = true;
             state.ratchet.locked = true;
+            showGameOverScreen();
           }
         }
       }
@@ -984,6 +995,19 @@
     requestAnimationFrame(gameLoop);
   }
 
+  function showVictoryScreen() {
+    const isFinal = state.level >= 2;
+    victoryTitle.textContent = isFinal ? "All Levels Complete!" : "Level 1 Complete!";
+    victoryStats.textContent = `Time: ${state.elapsed.toFixed(1)}s  •  Left: ${state.chutes.left.count}/${state.chutes.target}  •  Right: ${state.chutes.right.count}/${state.chutes.target}`;
+    continueButton.textContent = isFinal ? "Play Again" : "Continue to Level 2";
+    victoryOverlay.classList.remove("hidden");
+  }
+
+  function showGameOverScreen() {
+    gameOverStats.textContent = `Failed on Level ${state.level} at ${state.elapsed.toFixed(1)}s  •  Left: ${state.chutes.left.count}/${state.chutes.target}  •  Right: ${state.chutes.right.count}/${state.chutes.target}`;
+    gameOverOverlay.classList.remove("hidden");
+  }
+
   function startGame(levelNum = 1) {
     state.isRunning = true;
     state.level = levelNum;
@@ -1013,6 +1037,8 @@
     buildShards();
     resetPlayer();
     startOverlay.classList.add("hidden");
+    victoryOverlay.classList.add("hidden");
+    gameOverOverlay.classList.add("hidden");
   }
 
   function toggleRatchet() {
@@ -1098,7 +1124,11 @@
   canvas.addEventListener("mousedown", handleMouseDown);
   window.addEventListener("mouseup", handleMouseUp);
   canvas.addEventListener("click", handleMouseClick);
-  startButton.addEventListener("click", startGame);
+  startButton.addEventListener("click", () => startGame(1));
+  continueButton.addEventListener("click", () => startGame(state.level === 1 ? 2 : 1));
+  victoryRestartButton.addEventListener("click", () => startGame(state.level));
+  retryButton.addEventListener("click", () => startGame(state.level));
+  menuRestartButton.addEventListener("click", () => startGame(1));
 
   resizeCanvas();
   requestAnimationFrame(gameLoop);
